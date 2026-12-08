@@ -1,0 +1,113 @@
+// Vmeste Scriptable widget v1
+// Создайте скрипт «Вместе» в Scriptable, вставьте этот код и нажмите ▶.
+// Код подключения создаётся в «Вместе» → Настройки → Виджет iPhone.
+// Пароль аккаунта не нужен. Секрет хранится только в Keychain этого iPhone.
+const VMESTE_URL='https://vmeste-itzn.onrender.com';
+const VMESTE_KEY='vmeste-widget-access-v1';
+const VMESTE_CACHE='vmeste-widget-cache-v1.json';
+
+// Pure presentation helpers are also exercised by the project's Node tests.
+function moscowParts(value){const d=new Date(new Date(value).getTime()+10800000);return {day:d.toISOString().slice(0,10),clock:d.toISOString().slice(11,16)}}
+function lessonTime(e,field){return new Date(`${e.date}T${e[field]}:00+03:00`).getTime()}
+function lessonDayLabel(day,today){if(day===today)return 'Сегодня';const tomorrow=new Date(new Date(today+'T12:00:00Z').getTime()+86400000).toISOString().slice(0,10);if(day===tomorrow)return 'Завтра';const d=new Date(day+'T12:00:00Z');return `${['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d.getUTCDay()]}, ${d.getUTCDate()}.${String(d.getUTCMonth()+1).padStart(2,'0')}`}
+function widgetModel(data,at=new Date()){
+ const now=new Date(at).getTime(),today=moscowParts(at).day;
+ const members=[...(data.members||[])].sort((a,b)=>Number(b.slot===data.viewer_slot)-Number(a.slot===data.viewer_slot));
+ return members.map(person=>{
+  const lessons=(data.events||[]).filter(e=>e.slot===person.slot&&!e.cancelled&&!e.not_going&&!e.conflict&&Number.isFinite(lessonTime(e,'start'))&&Number.isFinite(lessonTime(e,'end'))&&lessonTime(e,'end')>now).sort((a,b)=>lessonTime(a,'start')-lessonTime(b,'start'));
+  const current=lessons.find(e=>lessonTime(e,'start')<=now),next=lessons.find(e=>lessonTime(e,'start')>now),source=data.sources?.[person.slot];
+  const empty=!source?.loaded?'Расписание не загружено':!source.coverage_to||source.coverage_to<today?'Нужны новые даты':'В загруженных датах пар нет';
+  return {...person,current,next,lessons,status:current?'Сейчас':next?lessonDayLabel(next.date,today):'',empty};
+ });
+}
+// END PRESENTATION HELPERS
+
+const colors={bg:Color.dynamic(new Color('FFFFFF'),new Color('171722')),text:Color.dynamic(new Color('242639'),new Color('F5F3FF')),muted:Color.dynamic(new Color('80859A'),new Color('A3A6B8')),mai:new Color('7364DF'),mgsu:new Color('D8788A')};
+const fm=FileManager.local(),cachePath=fm.joinPath(fm.documentsDirectory(),VMESTE_CACHE);
+function removeCache(){if(fm.fileExists(cachePath))fm.remove(cachePath)}
+function readCache(){try{const x=JSON.parse(fm.readString(cachePath)),age=Date.now()-x.saved;if(age>=0&&age<86400000&&Array.isArray(x.data?.events))return x}catch{}return null}
+function cachedToken(){try{return Keychain.contains(VMESTE_KEY)?Keychain.get(VMESTE_KEY):null}catch{return null}}
+async function remoteData(token){
+ const req=new Request(VMESTE_URL+'/api/widget/schedule');
+ req.headers={'Authorization':'Bearer '+token,'Accept':'application/json'};
+ req.timeoutInterval=config.runsInWidget?8:45;
+ req.onRedirect=()=>null;
+ const body=await req.loadString(),status=req.response?.statusCode;
+ if(status===401||status===403){const error=new Error('Подключите виджет заново');error.authentication=true;throw error}
+ if(status!==200)throw new Error('Сервер пока недоступен');
+ const data=JSON.parse(body);
+ if(data.version!==1||!Array.isArray(data.events)||!Array.isArray(data.members)||!['mai','mgsu'].includes(data.viewer_slot))throw new Error('Не удалось прочитать расписание');
+ return data;
+}
+async function connect(){
+ const alert=new Alert();alert.title='Подключить «Вместе»';alert.message='Откройте «Вместе» → Настройки → Виджет iPhone → Создать код. Скопируйте код и вставьте сюда.';
+ alert.addSecureTextField('Код вида vw_…');alert.addAction('Подключить');alert.addCancelAction('Отмена');
+ if(await alert.presentAlert()===-1)return null;
+ const token=alert.textFieldValue(0).trim();
+ if(!/^vw_[A-Za-z0-9_-]{43}$/.test(token))throw new Error('Скопируйте код подключения целиком из настроек «Вместе»');
+ const data=await remoteData(token);Keychain.set(VMESTE_KEY,token);removeCache();
+ fm.writeString(cachePath,JSON.stringify({saved:Date.now(),data}));return data;
+}
+function text(stack,value,size,color=colors.text,bold=false,lines=1){const item=stack.addText(String(value||''));item.font=bold?Font.boldSystemFont(size):Font.systemFont(size);item.textColor=color;item.lineLimit=lines;item.minimumScaleFactor=.75;return item}
+function timeText(e){return `${e.start} — ${e.end}`}
+function renderPerson(parent,person,width,large){
+ const col=parent.addStack();col.layoutVertically();col.size=new Size(width,0);
+ const accent=colors[person.slot];text(col,person.name,12,accent,true);col.addSpacer(3);
+ const event=person.current||person.next;
+ if(!event){text(col,person.empty,11,colors.muted,false,3);col.addSpacer();return}
+ text(col,person.status.toUpperCase(),8,accent,true);col.addSpacer(3);
+ text(col,event.title,12,colors.text,true,2);col.addSpacer(3);
+ text(col,timeText(event),11,colors.text,true);col.addSpacer(2);
+ text(col,event.room||'Аудитория не указана',9,colors.muted,false,1);
+ if(large){
+  for(const following of person.lessons.filter(e=>e!==event).slice(0,2)){
+   col.addSpacer(13);text(col,lessonDayLabel(following.date,moscowParts(new Date()).day)+' · '+timeText(following),10,accent,true);
+   col.addSpacer(3);text(col,following.title,11,colors.text,true,2);col.addSpacer(2);text(col,following.room||'Аудитория не указана',9,colors.muted);
+  }
+ }else if(person.current&&person.next){col.addSpacer(4);text(col,'Далее '+lessonDayLabel(person.next.date,moscowParts(new Date()).day).toLowerCase()+' '+person.next.start,8,colors.muted)}
+ col.addSpacer();
+}
+function buildWidget(data,saved,offline=false,message=''){
+ const widget=new ListWidget();widget.backgroundColor=colors.bg;widget.setPadding(12,12,10,12);widget.url=VMESTE_URL+'/';
+ const header=widget.addStack();header.layoutHorizontally();text(header,'Вместе ♥',12,colors.mai,true);header.addSpacer();text(header,moscowParts(new Date()).day.slice(8)+'.'+moscowParts(new Date()).day.slice(5,7),10,colors.muted);
+ widget.addSpacer(8);
+ if(message){text(widget,message,12,colors.muted,false,4);widget.addSpacer()}
+ else{
+  const small=config.widgetFamily==='small',large=config.widgetFamily==='large',parameter=String(args.widgetParameter||'').trim();
+  let people=widgetModel(data);
+  if(small)people=[people.find(p=>p.slot===parameter)||people.find(p=>p.slot===data.viewer_slot)].filter(Boolean);
+  const row=widget.addStack();row.layoutHorizontally();row.topAlignContent();
+  const width=small?128:Math.min(150,Math.max(124,Math.floor((Device.screenSize().width-104)/2)));
+  people.slice(0,small?1:2).forEach((person,index)=>{if(index)row.addSpacer(12);renderPerson(row,person,width,large)});
+  widget.addSpacer();
+ }
+ const clock=moscowParts(new Date(saved||Date.now())).clock;
+ text(widget,`${offline?'Сохранено':'Обновлено'} ${clock} · МСК`,8,colors.muted);
+ // iOS decides the actual refresh time. Request another snapshot at a class boundary or within 15 minutes.
+ const boundary=data?(data.events||[]).flatMap(e=>[lessonTime(e,'start'),lessonTime(e,'end')]).filter(t=>t>Date.now()).sort((a,b)=>a-b)[0]:null;
+ widget.refreshAfterDate=new Date(Math.max(Date.now()+60000,Math.min(Date.now()+900000,boundary||Infinity)));
+ return widget;
+}
+async function runWidget(){
+ let data=null,saved=Date.now(),offline=false,message='';
+ try{
+  let token=cachedToken();
+  if(config.runsInApp&&token){
+   const menu=new Alert();menu.title='Виджет «Вместе»';menu.addAction('Показать виджет');menu.addAction('Подключить другой код');menu.addDestructiveAction('Отключить на этом iPhone');menu.addCancelAction('Отмена');
+   const action=await menu.presentSheet();if(action===-1)return;if(action===1)token=null;
+   if(action===2){Keychain.remove(VMESTE_KEY);removeCache();token=null;message='Виджет отключён на этом iPhone. Запустите скрипт для подключения.'}
+  }
+  if(!token&&!message){if(config.runsInApp){data=await connect();if(!data)return;saved=Date.now()}else message='Откройте Scriptable и запустите «Вместе», чтобы подключить виджет.'}
+  if(token&&!message){
+   try{data=await remoteData(token);saved=Date.now();fm.writeString(cachePath,JSON.stringify({saved,data}))}
+   catch(error){
+    if(error.authentication){Keychain.remove(VMESTE_KEY);removeCache();throw error}
+    const cache=readCache();if(!cache)throw new Error('Не удалось обновить. Откройте «Вместе», затем запустите скрипт ещё раз.');
+    data=cache.data;saved=cache.saved;offline=true;
+   }
+  }
+ }catch(error){message=error.authentication?'Доступ отключён. Создайте новый код в настройках «Вместе» и запустите скрипт.':error.message==='Скопируйте код подключения целиком из настроек «Вместе»'?error.message:'Не удалось подключиться. Откройте «Вместе» и повторите запуск скрипта.'}
+ const widget=buildWidget(data,saved,offline,message);Script.setWidget(widget);
+ if(config.runsInApp)await widget.presentMedium();Script.complete();
+}
+await runWidget();

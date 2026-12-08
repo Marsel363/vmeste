@@ -29,6 +29,7 @@ from .academic_calendar import academic_calendars
 from .tasks import tasks_for_user, register_task_routes
 from .exclusions import scope_for_event, event_key, rules_for_couple, exclusion_keys, serialize_rule, register_exclusion_routes
 from .attendance import attendance_for_couple, decorate_attendance, register_attendance_routes
+from .widgets import register_widget_routes
 from .runtime_config import allowed_origins,validate_hosted_config,allow_create_couple
 
 ROOT=Path(__file__).parent.parent
@@ -223,7 +224,7 @@ async def lifespan(app):
         try: await task
         except asyncio.CancelledError:pass
 
-app=FastAPI(title='Вместе — два расписания',version='0.1.10',docs_url=None,redoc_url=None,lifespan=lifespan)
+app=FastAPI(title='Вместе — два расписания',version='0.1.11',docs_url=None,redoc_url=None,lifespan=lifespan)
 app.add_middleware(SessionMiddleware,secret_key=secret,same_site='lax',https_only=os.getenv('COOKIE_SECURE','0')=='1',max_age=60*60*24*30,session_cookie='vmeste_session')
 
 @app.middleware('http')
@@ -338,11 +339,15 @@ def serialize_event(e):
     raw['exclusion_scope']=scope_for_event(e)
     return raw
 
+def request_sync(couple_id):
+    if not has_recent_sync(couple_id) and not _sync_lock.locked():
+        asyncio.create_task(sync_couple(couple_id))
+
+
 @app.get('/api/schedule')
 async def get_schedule(request:Request,date_from:str|None=None,date_to:str|None=None):
     u=get_user(request)
-    if not has_recent_sync(u.couple_id) and not _sync_lock.locked():
-        asyncio.create_task(sync_couple(u.couple_id))
+    request_sync(u.couple_id)
     today=datetime.now(MOSCOW).date()
     a=date_from or (today-timedelta(days=7)).isoformat()
     b=date_to or (today+timedelta(days=35)).isoformat()
@@ -350,6 +355,10 @@ async def get_schedule(request:Request,date_from:str|None=None,date_to:str|None=
     try: span=(date.fromisoformat(b)-date.fromisoformat(a)).days
     except ValueError:raise HTTPException(422,'Неверная дата') from None
     if span not in range(0,185):raise HTTPException(422,'Диапазон не более 184 дней')
+    return schedule_data(u,a,b)
+
+
+def schedule_data(u,a,b):
     with SessionLocal() as db:
         # An override can move an imported event to another day: fetch all scoped events, filter on effective date.
         events=db.scalars(select(Event).where(Event.couple_id==u.couple_id)).all()
@@ -376,6 +385,7 @@ async def get_schedule(request:Request,date_from:str|None=None,date_to:str|None=
 register_task_routes(app,get_user,notify)
 register_exclusion_routes(app,get_user,notify)
 register_attendance_routes(app,get_user,notify)
+register_widget_routes(app,get_user,schedule_data,lambda:datetime.now(MOSCOW),request_sync)
 
 class EventPayload(BaseModel):
     slot:str=Field(pattern=r'^(mai|mgsu)$')

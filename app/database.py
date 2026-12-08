@@ -129,6 +129,13 @@ class DayAttendance(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
     __table_args__ = (UniqueConstraint('owner_id','date',name='uq_day_attendance'),)
 
+class WidgetAccess(Base):
+    __tablename__ = 'widget_access'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey('users.id'), unique=True)
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
 def init_db():
     Base.metadata.create_all(engine)
 

@@ -1,0 +1,10 @@
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync(path.join(__dirname,'../static/app.js'),'utf8'),storage=new Map();
+const context=vm.createContext({document:{getElementById:()=>({})},navigator:{onLine:true},window:{matchMedia:()=>({matches:false})},location:{hostname:'vmeste.example',protocol:'https:'},localStorage:{setItem:(k,v)=>storage.set(k,v)},Intl,Date});
+vm.runInContext(source.slice(0,source.indexOf("app.addEventListener('click'")),context);const run=s=>vm.runInContext(s,context);
+run("state.me={authenticated:true,members:[],user:{id:1,name:'Я',slot:'mai'}};state.widgetToken='private-widget-key';state.widgetScript='// Vmeste Scriptable widget v1 <script>';state.widgetConnection={connected:true}");
+const html=run('widgetSetupHtml()');assert.match(html,/Scriptable/);assert.match(html,/Скопировать скрипт/);assert.match(html,/Скопировать код подключения/);assert.match(html,/Отключить виджет/);assert.match(html,/Изменить виджет/);assert.doesNotMatch(html,/<script>/);
+run('saveCache()');assert.doesNotMatch(storage.get('vmeste-schedule'),/private-widget-key|widgetScript/);
+run('state.online=false');assert.match(run('widgetSetupHtml()'),/disabled/);
+assert.match(source,/state.widgetToken=null/);
+console.log('Widget setup: copy instructions, separate account code, disconnect, escaped fallback and no credentials in app cache passed');
