@@ -6,7 +6,7 @@ from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 from app import main
 from app.runtime_config import validate_hosted_config,allowed_origins
-from app.database import Base,Couple,User,Event,SyncState,PersonalTask,LessonExclusion,DayAttendance,LessonAttendance,WidgetAccess
+from app.database import Base,Couple,User,Event,SyncState,PersonalTask,LessonExclusion,DayAttendance,LessonAttendance,WidgetAccess,UserAppearance
 from app.transfer_database import copy_calendar
 import sqlite3
 
@@ -33,6 +33,19 @@ def test_transfer_refuses_empty_source():
     source=memory_engine();target=memory_engine();Base.metadata.create_all(source)
     try:
         with pytest.raises(ValueError,match='нет календаря'):copy_calendar(source,target)
+    finally:source.dispose();target.dispose()
+
+def test_transfer_of_previous_version_without_appearance():
+    source=memory_engine();target=memory_engine();Base.metadata.create_all(source);UserAppearance.__table__.drop(source)
+    with source.begin() as db:
+        db.execute(Couple.__table__.insert(),{'id':1,'code':'keep'})
+        db.execute(User.__table__.insert(),{'id':1,'couple_id':1,'username':'existing','display_name':'Имя','password_hash':'keep','slot':'mai'})
+        db.execute(WidgetAccess.__table__.insert(),{'id':1,'owner_id':1,'token_hash':'a'*64})
+    try:
+        counts=copy_calendar(source,target)
+        assert counts['users']==1 and counts['widget_access']==1 and counts['user_appearance']==0
+        from sqlalchemy import inspect
+        assert not inspect(source).has_table('user_appearance')
     finally:source.dispose();target.dispose()
 
 def test_transfer_of_previous_version_without_widget_access():

@@ -136,6 +136,11 @@ class WidgetAccess(Base):
     token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
+class UserAppearance(Base):
+    __tablename__ = 'user_appearance'
+    owner_id: Mapped[int] = mapped_column(ForeignKey('users.id'), primary_key=True)
+    theme: Mapped[str] = mapped_column(String(16), default='lavender')
+
 def init_db():
     Base.metadata.create_all(engine)
 

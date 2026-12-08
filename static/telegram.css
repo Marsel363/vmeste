@@ -1,6 +1,5 @@
 /* Telegram's header and device cutouts must not overlap the app or bottom tabs. */
 html.telegram-app{
- color-scheme:light;
  --vmeste-tg-top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
  --vmeste-tg-bottom:calc(var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom,0px));
  --vmeste-tg-left:calc(var(--tg-safe-area-inset-left,0px) + var(--tg-content-safe-area-inset-left,0px));

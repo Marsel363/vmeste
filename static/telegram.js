@@ -16,9 +16,10 @@
   }
  };
  function colors(){
-  call(webApp,'setHeaderColor','#7364df');
-  call(webApp,'setBackgroundColor','#f6f7fb');
-  call(webApp,'setBottomBarColor','#f6f7fb');
+  const palette=window.VmesteThemes?.palette();
+  call(webApp,'setHeaderColor',palette?.header||'#7364df');
+  call(webApp,'setBackgroundColor',palette?.colors.bg||'#f6f7fb');
+  call(webApp,'setBottomBarColor',palette?.colors.bg||'#f6f7fb');
  }
  function initialize(){
   const candidate=window.Telegram?.WebApp;
@@ -34,6 +35,7 @@
   call(webApp,'ready');
   emit('vmeste:telegram-ready');
  }
+ document.addEventListener('vmeste:theme-changed',()=>{if(webApp)colors()});
  if(!requested)return;
  if(window.Telegram?.WebApp){initialize();return}
  // Load before app.js runs, without blocking the ordinary PWA or offline startup.

@@ -30,6 +30,7 @@ from .tasks import tasks_for_user, register_task_routes
 from .exclusions import scope_for_event, event_key, rules_for_couple, exclusion_keys, serialize_rule, register_exclusion_routes
 from .attendance import attendance_for_couple, decorate_attendance, register_attendance_routes
 from .widgets import register_widget_routes
+from .appearance import theme_for_user,register_appearance_routes
 from .runtime_config import allowed_origins,validate_hosted_config,allow_create_couple
 
 ROOT=Path(__file__).parent.parent
@@ -224,7 +225,7 @@ async def lifespan(app):
         try: await task
         except asyncio.CancelledError:pass
 
-app=FastAPI(title='Вместе — два расписания',version='0.1.11',docs_url=None,redoc_url=None,lifespan=lifespan)
+app=FastAPI(title='Вместе — два расписания',version='0.1.12',docs_url=None,redoc_url=None,lifespan=lifespan)
 app.add_middleware(SessionMiddleware,secret_key=secret,same_site='lax',https_only=os.getenv('COOKIE_SECURE','0')=='1',max_age=60*60*24*30,session_cookie='vmeste_session')
 
 @app.middleware('http')
@@ -286,7 +287,7 @@ def me(request:Request):
         if not u:return {'authenticated':False}
         couple=db.get(Couple,u.couple_id)
         users=db.scalars(select(User).where(User.couple_id==u.couple_id).order_by(User.slot)).all()
-        return {'authenticated':True,'user':{'id':u.id,'username':u.username,'name':u.display_name,'slot':u.slot},
+        return {'authenticated':True,'user':{'id':u.id,'username':u.username,'name':u.display_name,'slot':u.slot,'theme':theme_for_user(db,u.id)},
                 'members':[{'name':x.display_name,'slot':x.slot} for x in users],
                 'invite_code':couple.code if len(users)==1 else None}
 
@@ -382,6 +383,7 @@ def schedule_data(u,a,b):
                 'exclusions':[serialize_rule(rule) for rule in exclusions],'exclusions_complete':True,
                 'academic_calendars':academic_calendars(),'server_now':datetime.now(MOSCOW).isoformat()}
 
+register_appearance_routes(app,get_user)
 register_task_routes(app,get_user,notify)
 register_exclusion_routes(app,get_user,notify)
 register_attendance_routes(app,get_user,notify)
