@@ -37,6 +37,8 @@ def copy_calendar(source_engine,target_engine):
             if rows[table.name]:destination.execute(table.insert(),rows[table.name])
         if destination.dialect.name=='postgresql':
             for table in tables:
+                # Account preferences use owner_id as their primary key, with no sequence.
+                if 'id' not in table.c:continue
                 ids=[row['id'] for row in rows[table.name]]
                 destination.execute(text("SELECT setval(CAST(pg_get_serial_sequence(:name, 'id') AS regclass), :last_id, :called)"),
                                     {'name':table.name,'last_id':max(ids) if ids else 1,'called':bool(ids)})

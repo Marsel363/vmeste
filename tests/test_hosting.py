@@ -18,12 +18,14 @@ def test_transfer_preserves_accounts_notes_and_stable_ids():
         with source.begin() as db:
             db.execute(Couple.__table__.insert(),{'id':7,'code':'existing-invite'})
             db.execute(User.__table__.insert(),{'id':12,'couple_id':7,'username':'existing-user','display_name':'Имя','password_hash':'keep-exact-hash','slot':'mai'})
+            db.execute(UserAppearance.__table__.insert(),{'owner_id':12,'theme':'mint'})
             db.execute(Event.__table__.insert(),{'id':30,'couple_id':7,'slot':'mai','date':'2026-11-09','start':'10:00','end':'11:20','title':'Предмет','override_json':'{"note":"Контрольная"}'})
         counts=copy_calendar(source,target)
         assert counts['users']==1 and counts['events']==1
         with target.connect() as db:
             user=db.execute(select(User.__table__)).mappings().one()
             assert user['id']==12 and user['password_hash']=='keep-exact-hash'
+            assert db.execute(select(UserAppearance.theme)).scalar_one()=='mint'
             assert json.loads(db.execute(select(Event.override_json)).scalar_one())['note']=='Контрольная'
         with pytest.raises(ValueError,match='уже содержит данные'):copy_calendar(source,target)
         with target.connect() as db:assert len(db.execute(select(User.id)).all())==1
