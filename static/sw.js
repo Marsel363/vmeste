@@ -1,4 +1,4 @@
-const CACHE='vmeste-shell-v19';
+const CACHE='vmeste-shell-v20';
 const SHELL=['/','/static/style.css','/static/themes.css','/static/themes.js','/static/app.js','/static/telegram.js','/static/telegram.css','/static/icons/icon-192.png','/static/icons/icon-512.png','/manifest.webmanifest'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('vmeste-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
@@ -31,3 +31,16 @@ self.addEventListener('fetch',event=>{
  })());
 });
 
+
+self.addEventListener('push', event=>{
+ const body=event.data?.json()?.body || 'Есть обновление';
+ event.waitUntil(self.registration.showNotification('Вместе', {body,icon:'/static/icons/icon-192.png'}));
+});
+self.addEventListener('notificationclick',event=>{
+ event.notification.close();
+ event.waitUntil((async()=>{
+  const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  if(windows.length)await windows[0].focus();
+  else await self.clients.openWindow('/');
+ })());
+});

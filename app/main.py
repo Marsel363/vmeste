@@ -30,6 +30,7 @@ from .tasks import tasks_for_user, register_task_routes
 from .exclusions import scope_for_event, event_key, rules_for_couple, exclusion_keys, serialize_rule, register_exclusion_routes
 from .attendance import attendance_for_couple, decorate_attendance, register_attendance_routes
 from .widgets import register_widget_routes
+from .push import install_push, detach
 from .hearts import register_heart_routes
 from .appearance import theme_for_user,register_appearance_routes
 from .runtime_config import allowed_origins,validate_hosted_config,allow_create_couple
@@ -49,10 +50,13 @@ if not secret or secret=='REPLACE_WITH_RANDOM_SECRET':
 _connections:dict[int,set[WebSocket]]={}
 _sync_lock=asyncio.Lock()
 
-async def notify(couple_id, kind='events_changed'):
+async def notify(couple_id, kind='events_changed', sender=None, message=None):
     for ws in list(_connections.get(couple_id,set())):
         try: await ws.send_json({'type':kind})
         except Exception: _connections.get(couple_id,set()).discard(ws)
+
+    if message:
+        await publish_push(couple_id, sender, message)
 
 def has_recent_sync(couple_id):
     with SessionLocal() as db:
@@ -187,10 +191,29 @@ def _sync_couple(couple_id):
             results[slot]={'ok':False,'status':status,'error':message[:250]}
     return results
 
+def imported_snapshot(couple_id):
+    today=datetime.now(MOSCOW).date().isoformat()
+    with SessionLocal() as db:
+        events=db.scalars(select(Event).where(Event.couple_id==couple_id,Event.source!='manual',
+                                              Event.date>=today,Event.active.is_(True))).all()
+        states=db.scalars(select(SyncState).where(SyncState.couple_id==couple_id)).all()
+        return {s.slot:(s.coverage_from,s.coverage_to,{
+            (e.date,e.start,e.end,e.title,e.room,e.teacher,e.lesson_type) for e in events if e.slot==s.slot
+        }) for s in states if s.coverage_from and s.coverage_to and s.successful_at}
+
 async def sync_couple(couple_id, force=False):
     async with _sync_lock:
         if not force and has_recent_sync(couple_id):return {'skipped':True}
+        before=await asyncio.to_thread(imported_snapshot,couple_id)
         result=await asyncio.to_thread(_sync_couple,couple_id)
+        after=await asyncio.to_thread(imported_snapshot,couple_id)
+    for slot in before.keys() & after.keys():
+        if not result.get(slot,{}).get('ok'):continue
+        lo=max(before[slot][0],after[slot][0])
+        hi=min(before[slot][1],after[slot][1])
+        if any(lo<=lesson[0]<=hi for lesson in before[slot][2]^after[slot][2]):
+            university='МАИ' if slot=='mai' else 'МГСУ'
+            await publish_push(couple_id,None,f'В расписании {university} изменились предстоящие пары')
     await notify(couple_id,'schedule_updated')
     return result
 
@@ -327,6 +350,7 @@ def login(payload:SignIn,request:Request):
 
 @app.post('/api/logout')
 def logout(request:Request):
+    detach(request)
     request.session.clear();return {'ok':True}
 
 def serialize_event(e):
@@ -384,6 +408,7 @@ def schedule_data(u,a,b):
                 'exclusions':[serialize_rule(rule) for rule in exclusions],'exclusions_complete':True,
                 'academic_calendars':academic_calendars(),'server_now':datetime.now(MOSCOW).isoformat()}
 
+publish_push=install_push(app,get_user,secret)
 register_heart_routes(app,get_user,notify)
 register_appearance_routes(app,get_user)
 register_task_routes(app,get_user,notify)
@@ -418,7 +443,7 @@ async def create_event(payload:EventPayload,request:Request):
                 override_json=json.dumps({'note':payload.note},ensure_ascii=False) if payload.note else '{}')
         db.add(e);db.commit();db.refresh(e)
         result=serialize_event(e)
-    await notify(u.couple_id)
+    await notify(u.couple_id, sender=u.id, message=f"Добавлена пара · {result['date']} {result['start']} · {result['title']}")
     return result
 
 class EditPayload(BaseModel):
@@ -446,6 +471,7 @@ async def update_event(event_id:int,payload:EditPayload,request:Request):
         e=db.get(Event,event_id)
         if e is None or e.couple_id!=u.couple_id:raise HTTPException(404,'Пара не найдена')
         if e.revision!=payload.revision:raise HTTPException(409,'Эта пара уже изменилась. Обновите страницу и повторите')
+        before=serialize_event(e)
         fields=payload.model_dump(exclude={'revision','note'})
         old_override=json.loads(e.override_json or '{}')
         note=payload.note if payload.note is not None else str(old_override.get('note') or '')
@@ -463,7 +489,9 @@ async def update_event(event_id:int,payload:EditPayload,request:Request):
         e.override_json=json.dumps(override,ensure_ascii=False)
         e.revision+=1
         db.commit();result=serialize_event(e)
-    await notify(u.couple_id)
+    changed=any(before.get(k)!=result.get(k) for k in (*fields,'note'))
+    action='Пара отменена' if result['cancelled'] else 'Пара восстановлена' if before['cancelled'] else 'Пара изменена'
+    await notify(u.couple_id, sender=u.id, message=f"{action} · {result['date']} {result['start']} · {result['title']}" if changed else None)
     return result
 
 @app.delete('/api/events/{event_id}')
@@ -473,8 +501,9 @@ async def delete_event(event_id:int,request:Request):
         e=db.get(Event,event_id)
         if e is None or e.couple_id!=u.couple_id:raise HTTPException(404,'Пара не найдена')
         if e.source!='manual':raise HTTPException(400,'Импортированную пару можно отменить, но не удалить')
+        removed=serialize_event(e)
         db.delete(e);db.commit()
-    await notify(u.couple_id)
+    await notify(u.couple_id, sender=u.id, message=f"Удалена пара · {removed['date']} {removed['start']} · {removed['title']}")
     return {'ok':True}
 
 @app.post('/api/sync')

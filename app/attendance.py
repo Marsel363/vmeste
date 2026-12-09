@@ -72,7 +72,7 @@ def register_attendance_routes(app,get_user,notify):
                 raise HTTPException(409,'Пара изменилась. Откройте её заново')
             save_mark(db,LessonAttendance,dict(couple_id=viewer.couple_id,owner_id=viewer.id,
                 source_key=token,not_going=payload.not_going),['owner_id','source_key'])
-        await notify(viewer.couple_id,'attendance_changed')
+        await notify(viewer.couple_id, 'attendance_changed', viewer.id, f'{viewer.display_name} · Отметка посещения пары · {event.title}')
         return {'scope_token':token,'not_going':payload.not_going}
 
     @app.put('/api/attendance/days/{day}')
@@ -83,5 +83,5 @@ def register_attendance_routes(app,get_user,notify):
         with SessionLocal() as db:
             save_mark(db,DayAttendance,dict(couple_id=viewer.couple_id,owner_id=viewer.id,
                 date=day,not_going=payload.not_going),['owner_id','date'])
-        await notify(viewer.couple_id,'attendance_changed')
+        await notify(viewer.couple_id, 'attendance_changed', viewer.id, f'{viewer.display_name} · Отметка посещения на {day}')
         return {'owner_id':viewer.id,'slot':viewer.slot,'date':day,'not_going':payload.not_going}

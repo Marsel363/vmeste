@@ -75,7 +75,7 @@ def register_exclusion_routes(app,get_user,notify):
                     rule=db.scalar(select(LessonExclusion).where(*filters))
                     if rule is None:raise
             result=serialize_rule(rule)
-        await notify(viewer.couple_id,'exclusions_changed')
+        await notify(viewer.couple_id, 'exclusions_changed', viewer.id, f'{viewer.display_name} · Исключена повторяющаяся пара · {event.title}')
         return result
 
     @app.delete('/api/lesson-exclusions/{rule_id}')
@@ -85,6 +85,6 @@ def register_exclusion_routes(app,get_user,notify):
             rule=db.scalar(select(LessonExclusion).where(LessonExclusion.id==rule_id,LessonExclusion.couple_id==viewer.couple_id))
             if rule is None:raise HTTPException(404,'Исключение не найдено')
             db.delete(rule);db.commit()
-        await notify(viewer.couple_id,'exclusions_changed')
+        await notify(viewer.couple_id, 'exclusions_changed', viewer.id, f'{viewer.display_name} · Восстановлена повторяющаяся пара · {rule.title}')
         return {'ok':True}
 

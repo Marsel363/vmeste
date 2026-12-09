@@ -79,7 +79,7 @@ def register_task_routes(app, get_user, notify):
             task = PersonalTask(couple_id=viewer.couple_id, owner_id=viewer.id, **payload.model_dump())
             db.add(task); db.commit(); db.refresh(task)
             result = serialize_task(task, viewer, viewer)
-        await notify(viewer.couple_id, 'tasks_changed')
+        await notify(viewer.couple_id, 'tasks_changed', viewer.id, f'{viewer.display_name} · Добавлено дело')
         return result
 
     @app.put('/api/tasks/{task_id}')
@@ -96,7 +96,7 @@ def register_task_routes(app, get_user, notify):
             db.commit()
             task = db.get(PersonalTask, task_id)
             result = serialize_task(task, viewer, viewer)
-        await notify(viewer.couple_id, 'tasks_changed')
+        await notify(viewer.couple_id, 'tasks_changed', viewer.id, f'{viewer.display_name} · Изменено дело')
         return result
 
     @app.delete('/api/tasks/{task_id}')
@@ -110,6 +110,6 @@ def register_task_routes(app, get_user, notify):
             if changed.rowcount != 1:
                 raise HTTPException(409, 'Дело уже изменилось. Обновите список и повторите')
             db.commit()
-        await notify(viewer.couple_id, 'tasks_changed')
+        await notify(viewer.couple_id, 'tasks_changed', viewer.id, f'{viewer.display_name} · Удалено дело')
         return {'ok': True}
 

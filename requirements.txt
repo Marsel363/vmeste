@@ -8,3 +8,5 @@ python-dotenv>=1.0,<2.0
 psycopg[binary]>=3.2,<4.0
 tzdata>=2024.1; sys_platform == "win32"
 pdfplumber>=0.11,<1.0
+
+pywebpush>=2.0,<3

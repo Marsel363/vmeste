@@ -22,7 +22,7 @@ def register_heart_routes(app, get_user, notify):
             statement = insert(HeartInbox).values(owner_id=partner, **delivery)
             db.execute(statement.on_conflict_do_update(index_elements=['owner_id'], set_=delivery))
             db.commit()
-        await notify(user.couple_id, 'heart')
+        await notify(user.couple_id, 'heart', user.id, f'💜 {user.display_name} присылает сердечко')
         return {'ok': True}
 
     @app.get('/api/hearts')

@@ -150,3 +150,9 @@ class HeartInbox(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey('users.id'), primary_key=True)
     sender_id: Mapped[int] = mapped_column(ForeignKey('users.id'))
     delivery_id: Mapped[str] = mapped_column(String(32))
+
+class PushDevice(Base):
+    __tablename__ = 'push_devices'
+    endpoint_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey('users.id'), index=True)
+    subscription: Mapped[str] = mapped_column(Text)
