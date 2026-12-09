@@ -30,6 +30,7 @@ from .tasks import tasks_for_user, register_task_routes
 from .exclusions import scope_for_event, event_key, rules_for_couple, exclusion_keys, serialize_rule, register_exclusion_routes
 from .attendance import attendance_for_couple, decorate_attendance, register_attendance_routes
 from .widgets import register_widget_routes
+from .hearts import register_heart_routes
 from .appearance import theme_for_user,register_appearance_routes
 from .runtime_config import allowed_origins,validate_hosted_config,allow_create_couple
 
@@ -383,6 +384,7 @@ def schedule_data(u,a,b):
                 'exclusions':[serialize_rule(rule) for rule in exclusions],'exclusions_complete':True,
                 'academic_calendars':academic_calendars(),'server_now':datetime.now(MOSCOW).isoformat()}
 
+register_heart_routes(app,get_user,notify)
 register_appearance_routes(app,get_user)
 register_task_routes(app,get_user,notify)
 register_exclusion_routes(app,get_user,notify)

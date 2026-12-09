@@ -144,3 +144,9 @@ class UserAppearance(Base):
 def init_db():
     Base.metadata.create_all(engine)
 
+
+class HeartInbox(Base):
+    __tablename__ = 'heart_inbox'
+    owner_id: Mapped[int] = mapped_column(ForeignKey('users.id'), primary_key=True)
+    sender_id: Mapped[int] = mapped_column(ForeignKey('users.id'))
+    delivery_id: Mapped[str] = mapped_column(String(32))

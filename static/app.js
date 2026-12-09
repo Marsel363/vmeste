@@ -26,7 +26,7 @@ async function loadSchedule(quiet=false){if(!state.me?.authenticated)return;try{
  let result=await api(`schedule?date_from=${shift(state.day,-50)}&date_to=${shift(state.day,110)}`);
  state.events=result.events;state.tasks=result.tasks||[];state.tasksComplete=result.tasks_complete===true&&Array.isArray(result.tasks);state.taskCoverage=result.tasks_coverage||null;state.exclusions=result.exclusions||[];state.exclusionsComplete=result.exclusions_complete===true;state.attendanceDays=result.attendance_days||[];state.attendanceComplete=result.attendance_complete===true;state.attendanceCoverage=result.attendance_coverage||null;state.sources=result.sources;state.academicCalendars=result.academic_calendars||{};state.online=true;maybeOpenMonday();saveCache();render();
  }catch(e){state.online=false;if(readCache()){maybeOpenMonday();render();if(!quiet)toast('Офлайн: показана сохранённая копия')}else if(!quiet)toast(e.message)}}
-function connectLive(){if(!state.me?.authenticated)return;try{state.ws?.close();const ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/api/live`);state.ws=ws;ws.onmessage=()=>loadSchedule(true);ws.onclose=()=>{if(state.me?.authenticated)setTimeout(()=>{if(state.ws===ws)connectLive()},7500)}}catch{}}
+function connectLive(){if(!state.me?.authenticated)return;try{state.ws?.close();const ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/api/live`);state.ws=ws;ws.onopen=refreshHeart;ws.onmessage=event=>{if(JSON.parse(event.data).type==='heart')refreshHeart();else loadSchedule(true)};ws.onclose=()=>{if(state.me?.authenticated)setTimeout(()=>{if(state.ws===ws)connectLive()},7500)}}catch{}}
 function switchView(name){state.view=name;render();if(name==='settings')loadWidgetConnection();window.scrollTo({top:0,behavior:'smooth'})}
 function navigateDay(delta){selectDay(shift(state.day,delta));loadSchedule(true)}
 function isBusy(e){return !e.cancelled&&!e.not_going}
@@ -175,7 +175,7 @@ async function copyWidgetText(kind){const value=kind==='script'?state.widgetScri
 function sourceSummary(slot){const x=state.sources[slot];if(!x)return 'Не подключено';if(x.status==='baseline')return 'Базовое расписание из сохранённого PDF';if(x.status==='partial')return x.message?.includes('raspisanie-mgsu.ru')?'Загружен ограниченный период':'Загружена только одна неделя';if(x.status==='empty')return 'Занятия не получены';if(x.status==='unverified')return 'Нужна повторная проверка';if(x.status==='ok')return 'Загружено';if(x.status==='error')return 'Ошибка синхронизации';return 'Не проверено'}
 function eventsHtml(slot,day){const ev=forDay(slot,day);const banner=dayAttendanceBanner(slot,day);if(!ev.length)return `${banner}<div class="empty"><strong>${hasStudyCoverage(slot,day)?'Занятий нет':'Нет данных на эту дату'}</strong></div>`;
  return `${banner}<div class="lesson-list">${ev.map(e=>`<article class="lesson ${slot==='mgsu'?'her':''} ${e.cancelled?'cancelled':''} ${e.not_going?'not-going':''} ${isCurrentLesson(e)?'is-current':''}" ${isCurrentLesson(e)?'aria-current="true"':''} data-edit="${e.id}" role="button" tabindex="0" aria-label="Изменить ${esc(e.title)}"><div class="lesson-time">${esc(e.start)}<small>${esc(e.end)}</small></div><div>${isCurrentLesson(e)?'<span class="current-lesson-label">Сейчас идёт</span>':''}<div class="lesson-title-row">${lessonBadge(e)}<div class="lesson-name">${esc(e.title)}</div></div><div class="lesson-meta">${esc(lessonMeta(e))}${e.teacher?'<div>'+esc(e.teacher)+'</div>':''}</div>${lessonNoteHtml(e)}${e.not_going?`<span class="attendance-label">${esc(attendanceLabel(e))}</span>`:''}${e.cancelled?'<span class="cancel-label">Отменена</span>':''}${e.conflict?'<span class="conflict-label">Изменилось в источнике</span>':''}</div></article>`).join('')}</div>`}
-function statusCard(slot){const x=status(slot);const her=slot==='mgsu';return `<div class="status-card card ${her?'her':''}"><div class="person-top"><div class="person-label"><span class="avatar">${her?'♡':'◉'}</span><div><strong>${esc(member(slot))}</strong><div class="uni">${her?'МГСУ · ИПГС 2-64':'МАИ · М3О-237БВ-25'}</div></div></div><span class="status-tag ${x.kind==='busy'?'busy':x.kind==='unknown'?'unknown':x.kind==='upcoming'?'upcoming':''}">${esc(x.label)}</span></div><div class="current-title">${esc(x.title)}</div>${x.detail?`<div class="status-detail">${esc(x.detail)}</div>`:''}</div>`}
+function statusCard(slot){const x=status(slot);const her=slot==='mgsu';return `<div class="status-card card ${her?'her':''}"><div class="person-top"><div class="person-label">${slot!==state.me.user.slot && state.me.members?.some(m=>m.slot===slot) ? '<button class="heart-send" data-action="send-heart" aria-label="Отправить сердечко" title="Отправить сердечко">💜</button>' : `<span class="avatar">${her?'♡':'◉'}</span>`}<div><strong>${esc(member(slot))}</strong><div class="uni">${her?'МГСУ · ИПГС 2-64':'МАИ · М3О-237БВ-25'}</div></div></div><span class="status-tag ${x.kind==='busy'?'busy':x.kind==='unknown'?'unknown':x.kind==='upcoming'?'upcoming':''}">${esc(x.label)}</span></div><div class="current-title">${esc(x.title)}</div>${x.detail?`<div class="status-detail">${esc(x.detail)}</div>`:''}</div>`}
 function prettyChecked(x){if(!x)return 'Ещё не было';try{return new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(x))}catch{return x}}
 function sourcesHtml(){return `<div class="heading-row"><h2>Источники расписаний</h2><button class="secondary-btn" data-action="sync">↻ Обновить</button></div><div class="sources-list">${['mai','mgsu'].map(slot=>{const s=state.sources[slot]||{};return `<div class="card source-card"><h3>${slot==='mai'?'МАИ · М3О-237БВ-25':'МГСУ · ИПГС 2-64, подгр. 1'}</h3><p>${slot==='mai'?'Сайт кафедры 406 МАИ':'Официальный PDF МГСУ · резерв: raspisanie-mgsu.ru и Raspika'}</p><div class="source-status ${['error','empty'].includes(s.status)?'error':s.status!=='ok'?'unknown':''}">${esc(sourceSummary(slot))}</div><p>Успешно: ${esc(prettyChecked(s.successful_at))}.<br>Последняя попытка: ${esc(prettyChecked(s.checked_at))}.</p><p>${esc(s.message)}</p><p>Занятий в последней загрузке: ${esc(s.count||0)}.${s.coverage_from&&s.coverage_to?`<br>Сохранённый период: ${esc(s.coverage_from)} — ${esc(s.coverage_to)}.`:''}</p></div>`}).join('')}</div><p class="small-muted" style="margin-top:14px">Дополнительный источник МГСУ: <a href="https://raspika.com/raspisanie/mgsu/%D0%98%D0%9F%D0%93%D0%A1-2-64-so" target="_blank" rel="noopener noreferrer">источник Raspika</a>. Импортированные пары обновляются без удаления ваших исправлений. <a href="https://mgsu.ru/student/Raspisanie_zanyatii_i_ekzamenov/fayly-raspisaniya-dlya-skachivaniya/" target="_blank" rel="noopener noreferrer">Официальные файлы МГСУ</a>.</p>`}
 function inviteBanner(){if(!state.me.invite_code)return '';return `<div class="join-banner"><div><strong>Пригласи второго человека ♡</strong><p>Создай ей аккаунт по коду — тогда расписания будут общими.</p><div class="invite-code" style="margin-top:9px">${esc(state.me.invite_code)}</div></div><button class="secondary-btn" data-action="copy-invite">Копировать</button></div>`}
@@ -226,7 +226,7 @@ function renderModal(){document.querySelector('.modal-backdrop')?.remove();if(!s
  backdrop.addEventListener('click',evt=>{if(evt.target===backdrop){state.modal=null;render()}});document.body.appendChild(backdrop);telegramUI();
 }
 async function syncNow(){if(state.refreshing)return;state.refreshing=true;toast('Проверяем оба источника…');try{const r=await api('sync','POST',{});await loadSchedule(true);const failed=Object.values(r).filter(x=>x&&x.ok===false);toast(failed.length?'Не все расписания удалось получить. Подробности — в настройках.':Object.values(r).some(x=>x?.status==='partial')?'Загружены доступные даты. Период и источник указаны в настройках.':'Расписания загружены')}catch(e){toast(e.message)}finally{state.refreshing=false}}
-async function logOut(){try{await api('logout','POST',{})}catch(e){toast(e.message);return}state.ws?.close();state.me={authenticated:false};window.VmesteThemes?.account(state.me);state.day=moscowDay();state.initialDayPending=true;state.autoOpenedMonday=null;state.events=[];state.tasks=[];state.tasksComplete=false;state.taskCoverage=null;state.tasksFilter='all';state.exclusions=[];state.exclusionsComplete=false;state.widgetConnection=null;state.widgetToken=null;state.widgetScript=null;state.attendanceDays=[];state.attendanceComplete=false;state.attendanceCoverage=null;state.view='today';state.modal=null;state.sources={};state.academicCalendars={};localStorage.removeItem('vmeste-schedule');localStorage.removeItem('vmeste-profile');render()}
+async function logOut(){try{await api('logout','POST',{})}catch(e){toast(e.message);return}document.getElementById('heart-notice')?.remove();state.ws?.close();state.me={authenticated:false};window.VmesteThemes?.account(state.me);state.day=moscowDay();state.initialDayPending=true;state.autoOpenedMonday=null;state.events=[];state.tasks=[];state.tasksComplete=false;state.taskCoverage=null;state.tasksFilter='all';state.exclusions=[];state.exclusionsComplete=false;state.widgetConnection=null;state.widgetToken=null;state.widgetScript=null;state.attendanceDays=[];state.attendanceComplete=false;state.attendanceCoverage=null;state.view='today';state.modal=null;state.sources={};state.academicCalendars={};localStorage.removeItem('vmeste-schedule');localStorage.removeItem('vmeste-profile');render()}
 async function submitAuth(form){const err=document.getElementById('auth-error');err.classList.add('hidden');const f=new FormData(form),p=Object.fromEntries(f.entries());if(!state.showLogin)p.mode=state.authMode;
  const btn=form.querySelector('button[type=submit]');btn.disabled=true;
  try{await api(state.showLogin?'login':'register','POST',p);state.me=await api('me');window.VmesteThemes?.account(state.me);try{localStorage.setItem('vmeste-profile',JSON.stringify(state.me))}catch{}await loadSchedule(true);connectLive();toast('Добро пожаловать! ♡')}catch(e){err.textContent=e.message;err.classList.remove('hidden')}finally{btn.disabled=false}}
@@ -246,7 +246,7 @@ app.addEventListener('click',async evt=>{const day=evt.target.closest('[data-day
  const edit=evt.target.closest('[data-edit]');if(edit){openEvent(edit.dataset.edit);return}
  const restore=evt.target.closest('[data-restore-exclusion]');if(restore){await restoreExclusion(Number(restore.dataset.restoreExclusion),restore);return}
  const el=evt.target.closest('[data-action]');if(!el)return;
- switch(el.dataset.action){case'widget-connect':await createWidgetConnection(el);break;case'widget-disconnect':await disconnectWidget(el);break;case'widget-copy-script':await copyWidgetText('script');break;case'widget-copy-token':await copyWidgetText('token');break;case'day-attendance':openDayAttendance(state.day);break;case'add-task':openTask();break;case'copy-app-link':try{await navigator.clipboard.writeText(location.origin+'/');toast('Ссылка скопирована')}catch{toast('Ссылка: '+location.origin+'/')}break;case'week-prev':navigateDay(-7);break;case'week-next':navigateDay(7);break;case'go-today':selectDay(moscowDay());loadSchedule(true);break;case'go-tomorrow':selectDay(shift(moscowDay(),1));loadSchedule(true);break;case'go-next-class':await goToNextStudyDay();break;case'add':openAdd();break;case'sync':await syncNow();break;case'logout':await logOut();break;case'toggle-login':state.showLogin=!state.showLogin;render();break;case'copy-invite':try{await navigator.clipboard.writeText(state.me.invite_code);toast('Код скопирован')}catch{toast('Код: '+state.me.invite_code)}break;}
+ switch(el.dataset.action){case'send-heart':await sendHeart(el);break;case'widget-connect':await createWidgetConnection(el);break;case'widget-disconnect':await disconnectWidget(el);break;case'widget-copy-script':await copyWidgetText('script');break;case'widget-copy-token':await copyWidgetText('token');break;case'day-attendance':openDayAttendance(state.day);break;case'add-task':openTask();break;case'copy-app-link':try{await navigator.clipboard.writeText(location.origin+'/');toast('Ссылка скопирована')}catch{toast('Ссылка: '+location.origin+'/')}break;case'week-prev':navigateDay(-7);break;case'week-next':navigateDay(7);break;case'go-today':selectDay(moscowDay());loadSchedule(true);break;case'go-tomorrow':selectDay(shift(moscowDay(),1));loadSchedule(true);break;case'go-next-class':await goToNextStudyDay();break;case'add':openAdd();break;case'sync':await syncNow();break;case'logout':await logOut();break;case'toggle-login':state.showLogin=!state.showLogin;render();break;case'copy-invite':try{await navigator.clipboard.writeText(state.me.invite_code);toast('Код скопирован')}catch{toast('Код: '+state.me.invite_code)}break;}
 });
 let dayHold=null,heldDay=null,heldUntil=0,suppressHeldClick=false;
 document.addEventListener('pointerdown',()=>{suppressHeldClick=false;heldDay=null},true);
@@ -270,5 +270,45 @@ if('serviceWorker'in navigator&&(location.protocol==='https:'||['localhost','127
 document.addEventListener('vmeste:telegram-back',()=>{if(state.modal){state.modal=null;render()}else if(state.me?.authenticated&&state.view!=='today'){state.view='today';render()}});
 document.addEventListener('vmeste:telegram-settings',()=>{if(state.me?.authenticated){state.modal=null;state.view='settings';render();loadWidgetConnection()}});
 document.addEventListener('vmeste:telegram-ready',()=>{render()});
+async function sendHeart(button){
+ button.disabled=true;
+ try{
+  await api('hearts','POST');
+  button.animate?.([{transform:'scale(1)'},{transform:'scale(1.25)'},{transform:'scale(1)'}],350);
+  toast('Сердечко отправлено 💜');
+  return true;
+ }catch(error){toast(error.message);return false}
+ finally{button.disabled=false}
+}
+
+let heartRequest=0;
+async function refreshHeart(){
+ const user=state.me?.user;
+ if(!user || document.hidden)return;
+ const request=++heartRequest;
+ try{
+  const {heart}=await api('hearts');
+  if(request!==heartRequest || state.me?.user!==user)return;
+  const previous=document.getElementById('heart-notice');
+  if(!heart){previous?.remove();return}
+  if(previous?.dataset.delivery===heart.id)return;
+  previous?.remove();
+  const notice=document.createElement('aside');
+  notice.id='heart-notice';
+  notice.dataset.delivery=heart.id;
+  notice.setAttribute('aria-live','polite');
+  notice.innerHTML='<strong></strong><button class="secondary-btn">Ответить 💜</button><button aria-label="Закрыть">×</button>';
+  notice.querySelector('strong').textContent='💜 '+heart.sender+' присылает сердечко';
+  const [reply,close]=notice.querySelectorAll('button');
+  async function dismiss(){
+   try{await api('hearts/'+heart.id+'/seen','POST');notice.remove()}
+   catch(error){toast(error.message)}
+  }
+  reply.onclick=async()=>{if(await sendHeart(reply))await dismiss()};
+  close.onclick=dismiss;
+  document.body.appendChild(notice);
+ }catch{/* Retry when the app returns or reconnects. */}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshHeart()});
 getMe();
 
