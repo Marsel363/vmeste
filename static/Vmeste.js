@@ -1,4 +1,4 @@
-// Vmeste Scriptable widget v1
+// Vmeste Scriptable widget v1.1 — отдельные блоки по дням
 // Создайте скрипт «Вместе» в Scriptable, вставьте этот код и нажмите ▶.
 // Код подключения создаётся в «Вместе» → Настройки → Виджет iPhone.
 // Пароль аккаунта не нужен. Секрет хранится только в Keychain этого iPhone.
@@ -20,9 +20,19 @@ function widgetModel(data,at=new Date()){
   return {...person,current,next,lessons,status:current?'Сейчас':next?lessonDayLabel(next.date,today):'',empty};
  });
 }
+function dayHeading(day,today){const afterTomorrow=new Date(new Date(today+'T12:00:00Z').getTime()+2*86400000).toISOString().slice(0,10);const label=day===afterTomorrow?'Послезавтра':lessonDayLabel(day,today);const date=day.slice(8)+'.'+day.slice(5,7);return /^(Сегодня|Завтра|Послезавтра)$/.test(label)?`${label} · ${date}`:label}
+function pairCount(n){const last=n%10,teen=n%100;return `${n} ${last===1&&teen!==11?'пара':last>=2&&last<=4&&(teen<12||teen>14)?'пары':'пар'}`}
+function lessonDayGroups(person,today,limit=3){
+ const visible=person.lessons.slice(0,limit),groups=[];
+ for(const event of visible){let group=groups.at(-1);if(!group||group.date!==event.date){const total=person.lessons.filter(e=>e.date===event.date).length;group={date:event.date,heading:dayHeading(event.date,today),total,events:[]};groups.push(group)}group.events.push(event)}
+ for(const group of groups){const shown=group.events.length;group.count=shown<group.total?`${shown} из ${group.total} пар`:pairCount(group.total);if(group.date===today)group.count='Осталось: '+group.count}
+ return groups;
+}
 // END PRESENTATION HELPERS
 
 const colors={bg:Color.dynamic(new Color('FFFFFF'),new Color('171722')),text:Color.dynamic(new Color('242639'),new Color('F5F3FF')),muted:Color.dynamic(new Color('80859A'),new Color('A3A6B8')),mai:new Color('7364DF'),mgsu:new Color('D8788A')};
+colors.section=Color.dynamic(new Color('F0EEF9'),new Color('292735'));
+colors.divider=Color.dynamic(new Color('D9DDE7'),new Color('454557'));
 const fm=FileManager.local(),cachePath=fm.joinPath(fm.documentsDirectory(),VMESTE_CACHE);
 function removeCache(){if(fm.fileExists(cachePath))fm.remove(cachePath)}
 function readCache(){try{const x=JSON.parse(fm.readString(cachePath)),age=Date.now()-x.saved;if(age>=0&&age<86400000&&Array.isArray(x.data?.events))return x}catch{}return null}
@@ -52,19 +62,27 @@ function text(stack,value,size,color=colors.text,bold=false,lines=1){const item=
 function timeText(e){return `${e.start} — ${e.end}`}
 function renderPerson(parent,person,width,large){
  const col=parent.addStack();col.layoutVertically();col.size=new Size(width,0);
- const accent=colors[person.slot];text(col,person.name,12,accent,true);col.addSpacer(3);
+ const accent=colors[person.slot],today=moscowParts(new Date()).day;
+ text(col,person.name,12,accent,true);col.addSpacer(6);
  const event=person.current||person.next;
  if(!event){text(col,person.empty,11,colors.muted,false,3);col.addSpacer();return}
- text(col,person.status.toUpperCase(),8,accent,true);col.addSpacer(3);
- text(col,event.title,12,colors.text,true,2);col.addSpacer(3);
- text(col,timeText(event),11,colors.text,true);col.addSpacer(2);
- text(col,event.room||'Аудитория не указана',9,colors.muted,false,1);
  if(large){
-  for(const following of person.lessons.filter(e=>e!==event).slice(0,2)){
-   col.addSpacer(13);text(col,lessonDayLabel(following.date,moscowParts(new Date()).day)+' · '+timeText(following),10,accent,true);
-   col.addSpacer(3);text(col,following.title,11,colors.text,true,2);col.addSpacer(2);text(col,following.room||'Аудитория не указана',9,colors.muted);
-  }
- }else if(person.current&&person.next){col.addSpacer(4);text(col,'Далее '+lessonDayLabel(person.next.date,moscowParts(new Date()).day).toLowerCase()+' '+person.next.start,8,colors.muted)}
+  const groups=lessonDayGroups(person,today);
+  groups.forEach((group,index)=>{
+   if(index){col.addSpacer(14);const line=col.addStack();line.size=new Size(width,1);line.backgroundColor=colors.divider;col.addSpacer(8)}
+   const heading=col.addStack();heading.layoutVertically();heading.size=new Size(width,0);heading.backgroundColor=colors.section;heading.cornerRadius=6;heading.setPadding(5,6,5,6);
+   text(heading,group.heading.toUpperCase(),9,accent,true);heading.addSpacer(2);text(heading,group.count,8,colors.muted);
+   group.events.forEach((lesson,i)=>{
+    col.addSpacer(i?10:7);
+    if(lesson===person.current){text(col,'СЕЙЧАС ИДЁТ',8,accent,true);col.addSpacer(3)}
+    text(col,lesson.title,11,colors.text,true,2);col.addSpacer(3);text(col,timeText(lesson),11,colors.text,true);col.addSpacer(2);text(col,lesson.room||'Аудитория не указана',9,colors.muted);
+   });
+  });
+ }else{
+  text(col,(person.current?'Сейчас · '+event.date.slice(8)+'.'+event.date.slice(5,7):dayHeading(event.date,today)).toUpperCase(),8,accent,true);col.addSpacer(3);
+  text(col,event.title,12,colors.text,true,2);col.addSpacer(3);text(col,timeText(event),11,colors.text,true);col.addSpacer(2);text(col,event.room||'Аудитория не указана',9,colors.muted);
+  if(person.current&&person.next){col.addSpacer(4);text(col,'Далее '+dayHeading(person.next.date,today).toLowerCase()+' '+person.next.start,8,colors.muted)}
+ }
  col.addSpacer();
 }
 function buildWidget(data,saved,offline=false,message=''){
@@ -73,7 +91,7 @@ function buildWidget(data,saved,offline=false,message=''){
  widget.addSpacer(8);
  if(message){text(widget,message,12,colors.muted,false,4);widget.addSpacer()}
  else{
-  const small=config.widgetFamily==='small',large=config.widgetFamily==='large',parameter=String(args.widgetParameter||'').trim();
+  const family=config.widgetFamily||(config.runsInApp?'large':'medium'),small=family==='small',large=family==='large',parameter=String(args.widgetParameter||'').trim();
   let people=widgetModel(data);
   if(small)people=[people.find(p=>p.slot===parameter)||people.find(p=>p.slot===data.viewer_slot)].filter(Boolean);
   const row=widget.addStack();row.layoutHorizontally();row.topAlignContent();
@@ -108,6 +126,6 @@ async function runWidget(){
   }
  }catch(error){message=error.authentication?'Доступ отключён. Создайте новый код в настройках «Вместе» и запустите скрипт.':error.message==='Скопируйте код подключения целиком из настроек «Вместе»'?error.message:'Не удалось подключиться. Откройте «Вместе» и повторите запуск скрипта.'}
  const widget=buildWidget(data,saved,offline,message);Script.setWidget(widget);
- if(config.runsInApp)await widget.presentMedium();Script.complete();
+ if(config.runsInApp){if(!config.widgetFamily||config.widgetFamily==='large')await widget.presentLarge();else await widget.presentMedium()}Script.complete();
 }
 await runWidget();
