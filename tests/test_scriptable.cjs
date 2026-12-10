@@ -39,7 +39,7 @@ const token='vw_'+'a'.repeat(43),key='vmeste-widget-access-v1',cache='vmeste-wid
 async function exercise({mode='widget',family='medium',response=fixture,failure=false,status=200,stored=true,cacheAge=null,actions=[],dark=false}={}){
  const records=[],files=new Map(),keys=new Map(stored?[[key,token]]:[]);let shown=null,calls=[];
  if(cacheAge!==null)files.set('/docs/'+cache,JSON.stringify({saved:FixedDate.now()-cacheAge,data:fixture}));
- class Stack{constructor(){this.children=[];this.direction='row'}addText(value){const x={kind:'text',value};this.children.push(x);records.push(x);return x}addStack(){const x=new Stack();this.children.push(x);return x}addSpacer(length){this.children.push({kind:'spacer',length})}layoutHorizontally(){this.direction='row'}layoutVertically(){this.direction='column'}topAlignContent(){}setPadding(...p){this.padding=p}async presentMedium(){}async presentLarge(){}}
+ class Stack{constructor(){this.children=[];this.direction='row'}addText(value){const x={kind:'text',value};this.children.push(x);records.push(x);return x}addStack(){const x=new Stack();this.children.push(x);return x}addSpacer(length){this.children.push({kind:'spacer',length})}layoutHorizontally(){this.direction='row'}layoutVertically(){this.direction='column'}topAlignContent(){}centerAlignContent(){}setAction(label,options){this.action={label,...options}}setPadding(...p){this.padding=p}async presentMedium(){}async presentLarge(){}}
  class Color{constructor(value){this.value=value}static dynamic(a,b){return dark?b:a}}
  class Request{constructor(url){this.url=url}async loadString(){calls.push(this);if(failure)throw Error('offline');this.response={statusCode:status};return JSON.stringify(response)}}
  class Alert{addAction(){}addCancelAction(){}addDestructiveAction(){}addSecureTextField(){}async presentSheet(){return actions.shift()??0}async presentAlert(){return 0}textFieldValue(){return token}}
@@ -48,7 +48,7 @@ async function exercise({mode='widget',family='medium',response=fixture,failure=
  return {records,files,keys,shown,calls,text:records.map(x=>x.value).join('\n')};
 }
 (async()=>{
- let result=await exercise();assert.equal(result.shown.refreshLabel,'↻ Обновить');assert.match(result.text,/Марсель/);assert.match(result.text,/Аделина/);assert.doesNotMatch(result.text,/Общее|окно|свобод/i);
+ let result=await exercise();assert.equal(result.shown.children[0].children.find(child=>child.action)?.action.id,'refresh');assert.equal(result.shown.refreshLabel,undefined);assert.match(result.text,/Марсель/);assert.match(result.text,/Аделина/);assert.doesNotMatch(result.text,/Общее|окно|свобод/i);
  assert.equal(result.calls[0].url,'https://vmeste-itzn.onrender.com/api/widget/schedule');assert.equal(result.calls[0].headers.Authorization,'Bearer '+token);assert.equal(result.calls[0].onRedirect(),null);
  assert.doesNotMatch([...result.files.values()].join(''),new RegExp(token));
  result=await exercise({family:'small'});assert.match(result.text,/Марсель/);assert.doesNotMatch(result.text,/Аделина/);

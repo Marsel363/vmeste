@@ -1,4 +1,4 @@
-// Vmeste Scriptable widget v1.2 — отдельные блоки по дням
+// Vmeste Scriptable widget v1.3 — отдельные блоки по дням
 // Создайте скрипт «Вместе» в Scriptable, вставьте этот код и нажмите ▶.
 // Код подключения создаётся в «Вместе» → Настройки → Виджет iPhone.
 // Пароль аккаунта не нужен. Секрет хранится только в Keychain этого iPhone.
@@ -69,7 +69,7 @@ function renderPerson(parent,person,width,large){
  if(large){
   const groups=lessonDayGroups(person,today);
   groups.forEach((group,index)=>{
-   if(index){col.addSpacer(14);const line=col.addStack();line.size=new Size(width,1);line.backgroundColor=colors.divider;col.addSpacer(8)}
+   if(index){col.addSpacer(10);const line=col.addStack();line.size=new Size(width,1);line.backgroundColor=colors.divider;col.addSpacer(6)}
    const heading=col.addStack();heading.layoutVertically();heading.size=new Size(width,0);heading.backgroundColor=colors.section;heading.cornerRadius=6;heading.setPadding(5,6,5,6);
    text(heading,group.heading.toUpperCase(),9,accent,true);heading.addSpacer(2);text(heading,group.count,8,colors.muted);
    group.events.forEach((lesson,i)=>{
@@ -87,8 +87,20 @@ function renderPerson(parent,person,width,large){
 }
 function buildWidget(data,saved,offline=false,message=''){
  const widget=new ListWidget();widget.backgroundColor=colors.bg;widget.setPadding(12,12,10,12);widget.url=VMESTE_URL+'/';
- const header=widget.addStack();header.layoutHorizontally();text(header,'Вместе ♥',12,colors.mai,true);header.addSpacer();text(header,moscowParts(new Date()).day.slice(8)+'.'+moscowParts(new Date()).day.slice(5,7),10,colors.muted);
- widget.addSpacer(8);
+ const header=widget.addStack();header.layoutHorizontally();header.centerAlignContent();text(header,'Вместе ♥',12,colors.mai,true);header.addSpacer();text(header,moscowParts(new Date()).day.slice(8)+'.'+moscowParts(new Date()).day.slice(5,7),10,colors.muted);
+ if(typeof header.setAction==='function'){
+  header.addSpacer(6);
+  const refresh=header.addStack();
+  refresh.size=new Size(20,20);
+  refresh.centerAlignContent();
+  refresh.cornerRadius=6;
+  refresh.backgroundColor=colors.section;
+  refresh.addSpacer();
+  text(refresh,'↻',13,colors.mai,true);
+  refresh.addSpacer();
+  refresh.setAction('Обновить расписание',{id:'refresh'});
+ }
+ widget.addSpacer(6);
  if(message){text(widget,message,12,colors.muted,false,4);widget.addSpacer()}
  else{
   const family=config.widgetFamily||(config.runsInApp?'large':'medium'),small=family==='small',large=family==='large',parameter=String(args.widgetParameter||'').trim();
@@ -99,7 +111,6 @@ function buildWidget(data,saved,offline=false,message=''){
   people.slice(0,small?1:2).forEach((person,index)=>{if(index)row.addSpacer(12);renderPerson(row,person,width,large)});
   widget.addSpacer();
  }
- if(typeof widget.addRefreshButton==='function')widget.addRefreshButton('↻ Обновить');
  const clock=moscowParts(new Date(saved||Date.now())).clock;
  text(widget,`${offline?'Нет связи · сохранено':'Обновлено'} ${clock} · МСК`,8,colors.muted);
  // iOS decides the actual refresh time. Request another snapshot at a class boundary or within 15 minutes.
