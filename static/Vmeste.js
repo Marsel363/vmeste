@@ -1,4 +1,4 @@
-// Vmeste Scriptable widget v1.3 — отдельные блоки по дням
+// Vmeste Scriptable widget v1.4 — отдельные блоки по дням
 // Создайте скрипт «Вместе» в Scriptable, вставьте этот код и нажмите ▶.
 // Код подключения создаётся в «Вместе» → Настройки → Виджет iPhone.
 // Пароль аккаунта не нужен. Секрет хранится только в Keychain этого iPhone.
@@ -85,20 +85,21 @@ function renderPerson(parent,person,width,large){
  }
  col.addSpacer();
 }
-function buildWidget(data,saved,offline=false,message=''){
+function buildWidget(data,saved,offline=false,message='',manual=false){
  const widget=new ListWidget();widget.backgroundColor=colors.bg;widget.setPadding(12,12,10,12);widget.url=VMESTE_URL+'/';
  const header=widget.addStack();header.layoutHorizontally();header.centerAlignContent();text(header,'Вместе ♥',12,colors.mai,true);header.addSpacer();text(header,moscowParts(new Date()).day.slice(8)+'.'+moscowParts(new Date()).day.slice(5,7),10,colors.muted);
  if(typeof header.setAction==='function'){
   header.addSpacer(6);
   const refresh=header.addStack();
-  refresh.size=new Size(20,20);
+  refresh.setPadding(4,5,4,5);
   refresh.centerAlignContent();
   refresh.cornerRadius=6;
   refresh.backgroundColor=colors.section;
-  refresh.addSpacer();
-  text(refresh,'↻',13,colors.mai,true);
-  refresh.addSpacer();
+  const icon=refresh.addImage(SFSymbol.named('arrow.clockwise').image);
+  icon.imageSize=new Size(12,12);
+  icon.tintColor=colors.mai;
   refresh.setAction('Обновить расписание',{id:'refresh'});
+  header.addSpacer(5);
  }
  widget.addSpacer(6);
  if(message){text(widget,message,12,colors.muted,false,4);widget.addSpacer()}
@@ -111,25 +112,39 @@ function buildWidget(data,saved,offline=false,message=''){
   people.slice(0,small?1:2).forEach((person,index)=>{if(index)row.addSpacer(12);renderPerson(row,person,width,large)});
   widget.addSpacer();
  }
- const clock=moscowParts(new Date(saved||Date.now())).clock;
- text(widget,`${offline?'Нет связи · сохранено':'Обновлено'} ${clock} · МСК`,8,colors.muted);
+ const timestamp=new Date(saved);
+ const clock=moscowParts(timestamp).clock+':'+String(timestamp.getUTCSeconds()).padStart(2,'0');
+ const status=offline?'Нет связи · сохранено':manual?'✓ Обновлено вручную':'Обновлено';
+ text(widget,data?`${status} ${clock} · МСК`:'Расписание не обновлено',8,colors.muted);
  // iOS decides the actual refresh time. Request another snapshot at a class boundary or within 15 minutes.
  const boundary=data?(data.events||[]).flatMap(e=>[lessonTime(e,'start'),lessonTime(e,'end')]).filter(t=>t>Date.now()).sort((a,b)=>a-b)[0]:null;
  widget.refreshAfterDate=new Date(Math.max(Date.now()+60000,Math.min(Date.now()+900000,boundary||Infinity)));
  return widget;
 }
 async function runWidget(){
- let data=null,saved=Date.now(),offline=false,message='';
+ const manual=args.widgetAction?.id==='refresh';
+ let data=null,saved=Date.now(),offline=false,message='',manualSuccess=false;
  try{
   let token=cachedToken();
-  if(config.runsInApp&&token){
+  if(config.runsInApp&&!manual&&token){
    const menu=new Alert();menu.title='Виджет «Вместе»';menu.addAction('Показать виджет');menu.addAction('Подключить другой код');menu.addDestructiveAction('Отключить на этом iPhone');menu.addCancelAction('Отмена');
    const action=await menu.presentSheet();if(action===-1)return;if(action===1)token=null;
    if(action===2){Keychain.remove(VMESTE_KEY);removeCache();token=null;message='Виджет отключён на этом iPhone. Запустите скрипт для подключения.'}
   }
   if(!token&&!message){if(config.runsInApp){data=await connect();if(!data)return;saved=Date.now()}else message='Откройте Scriptable и запустите «Вместе», чтобы подключить виджет.'}
   if(token&&!message){
-   try{data=await remoteData(token);saved=Date.now();fm.writeString(cachePath,JSON.stringify({saved,data}))}
+   try{
+    const previous=!manual&&config.runsInWidget?readCache():null;
+    if(previous?.manual && Date.now()-previous.saved<30000){
+     ({data,saved}=previous);
+     manualSuccess=true;
+    }else{
+     data=await remoteData(token);
+     saved=Date.now();
+     fm.writeString(cachePath,JSON.stringify({saved,data,manual}));
+     manualSuccess=manual;
+    }
+   }
    catch(error){
     if(error.authentication){Keychain.remove(VMESTE_KEY);removeCache();throw error}
     const cache=readCache();if(!cache)throw new Error('Не удалось обновить. Откройте «Вместе», затем запустите скрипт ещё раз.');
@@ -137,7 +152,7 @@ async function runWidget(){
    }
   }
  }catch(error){message=error.authentication?'Доступ отключён. Создайте новый код в настройках «Вместе» и запустите скрипт.':error.message==='Скопируйте код подключения целиком из настроек «Вместе»'?error.message:'Не удалось подключиться. Откройте «Вместе» и повторите запуск скрипта.'}
- const widget=buildWidget(data,saved,offline,message);Script.setWidget(widget);
- if(config.runsInApp){if(!config.widgetFamily||config.widgetFamily==='large')await widget.presentLarge();else await widget.presentMedium()}Script.complete();
+ const widget=buildWidget(data,saved,offline,message,manualSuccess);Script.setWidget(widget);
+ if(config.runsInApp&&!manual){if(!config.widgetFamily||config.widgetFamily==='large')await widget.presentLarge();else await widget.presentMedium()}Script.complete();
 }
 await runWidget();
