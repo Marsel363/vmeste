@@ -1,4 +1,4 @@
-// Vmeste Scriptable widget v1.1 — отдельные блоки по дням
+// Vmeste Scriptable widget v1.2 — отдельные блоки по дням
 // Создайте скрипт «Вместе» в Scriptable, вставьте этот код и нажмите ▶.
 // Код подключения создаётся в «Вместе» → Настройки → Виджет iPhone.
 // Пароль аккаунта не нужен. Секрет хранится только в Keychain этого iPhone.
@@ -99,8 +99,9 @@ function buildWidget(data,saved,offline=false,message=''){
   people.slice(0,small?1:2).forEach((person,index)=>{if(index)row.addSpacer(12);renderPerson(row,person,width,large)});
   widget.addSpacer();
  }
+ if(typeof widget.addRefreshButton==='function')widget.addRefreshButton('↻ Обновить');
  const clock=moscowParts(new Date(saved||Date.now())).clock;
- text(widget,`${offline?'Сохранено':'Обновлено'} ${clock} · МСК`,8,colors.muted);
+ text(widget,`${offline?'Нет связи · сохранено':'Обновлено'} ${clock} · МСК`,8,colors.muted);
  // iOS decides the actual refresh time. Request another snapshot at a class boundary or within 15 minutes.
  const boundary=data?(data.events||[]).flatMap(e=>[lessonTime(e,'start'),lessonTime(e,'end')]).filter(t=>t>Date.now()).sort((a,b)=>a-b)[0]:null;
  widget.refreshAfterDate=new Date(Math.max(Date.now()+60000,Math.min(Date.now()+900000,boundary||Infinity)));
