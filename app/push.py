@@ -91,13 +91,16 @@ def install_push(app, get_user, secret):
         detach(request)
         return {'ok': True}
 
-    def deliver(couple_id, sender, body):
+    def deliver(couple_id, sender, body, endpoint_hash=None):
         from pywebpush import WebPushException, webpush
         with SessionLocal() as db:
             query = select(PushDevice).join(User).where(User.couple_id==couple_id)
-            if sender is not None:
+            if sender is not None and endpoint_hash is None:
                 query = query.where(User.id!=sender)
+            if endpoint_hash is not None:
+                query = query.where(User.id==sender, PushDevice.endpoint_hash==endpoint_hash)
             devices = db.scalars(query).all()
+        accepted = False
         for device in devices:
             try:
                 webpush(subscription_info=json.loads(device.subscription),
@@ -105,6 +108,7 @@ def install_push(app, get_user, secret):
                         vapid_private_key=private_key,
                         vapid_claims={'sub':'https://vmeste-itzn.onrender.com/'},
                         ttl=3600, timeout=5)
+                accepted = True
             except WebPushException as error:
                 if error.response is not None and error.response.status_code in (404,410):
                     with SessionLocal() as db:
@@ -112,7 +116,25 @@ def install_push(app, get_user, secret):
                                                             PushDevice.subscription==device.subscription))
                         db.commit()
                 else:
-                    LOG.warning('Push provider did not accept notification')
+                    LOG.warning('Push provider did not accept notification: HTTP %s',
+                                error.response.status_code if error.response is not None else 'unknown')
+        return accepted
+
+    @app.post('/api/push/test')
+    async def test_push(request: Request):
+        user = get_user(request)
+        endpoint_hash = request.session.get('push_device')
+        if not endpoint_hash:
+            raise HTTPException(409, 'Сначала включите уведомления на этом устройстве')
+        try:
+            accepted = await asyncio.to_thread(deliver, user.couple_id, user.id,
+                                               'Проверка уведомлений 💜', endpoint_hash)
+        except Exception as error:
+            LOG.warning('Push test failed (%s)', type(error).__name__)
+            raise HTTPException(502, 'Сервис доставки сейчас недоступен') from None
+        if not accepted:
+            raise HTTPException(502, 'Сервис доставки отклонил подписку. Выключите и снова включите уведомления')
+        return {'ok': True}
 
     async def publish(couple_id, sender, body):
         try:
