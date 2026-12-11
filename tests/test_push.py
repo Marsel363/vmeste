@@ -25,8 +25,9 @@ def test_push_device_and_partner_delivery(pair, monkeypatch):
     # Exercise payload encryption and VAPID signing without contacting a real device.
     from pywebpush import WebPusher
     assert WebPusher(subscription).encode(calls[0]['data'].encode(),'aes128gcm')['body']
-    from py_vapid import Vapid
-    assert Vapid.from_string(calls[0]['vapid_private_key'])
+    signer = calls[0]['vapid_private_key']
+    claims = {**calls[0]['vapid_claims'], 'aud': 'https://web.push.apple.com'}
+    assert signer.sign(claims)['Authorization']
     assert two.post('/api/logout',json={},headers=H).is_success
     assert one.post('/api/hearts',json={},headers=H).is_success
     assert len(calls)==1
