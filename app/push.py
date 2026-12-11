@@ -63,9 +63,6 @@ def detach(request):
 def install_push(app, get_user, secret):
     private = vapid_key(secret)
     public = private.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
-    # pywebpush accepts the URL-safe base64 DER representation.
-    der = private.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-    private_key = base64.urlsafe_b64encode(der).decode()
 
     @app.get('/api/push/key')
     def key(request: Request):
@@ -92,7 +89,12 @@ def install_push(app, get_user, secret):
         return {'ok': True}
 
     def deliver(couple_id, sender, body, endpoint_hash=None):
+        from py_vapid import Vapid
         from pywebpush import WebPushException, webpush
+
+        # RFC 8292 permits an HTTPS subject. py-vapid's strict check only
+        # accepts mailto, so use the fixed HTTPS contact with that check off.
+        signer = Vapid(private_key=private, conf={'no-strict': True})
         with SessionLocal() as db:
             query = select(PushDevice).join(User).where(User.couple_id==couple_id)
             if sender is not None and endpoint_hash is None:
@@ -105,7 +107,7 @@ def install_push(app, get_user, secret):
             try:
                 webpush(subscription_info=json.loads(device.subscription),
                         data=json.dumps({'body':body}, ensure_ascii=False),
-                        vapid_private_key=private_key,
+                        vapid_private_key=signer,
                         vapid_claims={'sub':'https://vmeste-itzn.onrender.com/'},
                         ttl=3600, timeout=5)
                 accepted = True
