@@ -7,9 +7,9 @@ class FixedDate extends Date {
 }
 const context=vm.createContext({Date:FixedDate});vm.runInContext(helpers,context);const run=s=>vm.runInContext(s,context);
 const fixture={version:1,connection_id:1,viewer_slot:'mai',members:[{slot:'mai',name:'Марсель'},{slot:'mgsu',name:'Аделина'}],events:[
- {slot:'mai',date:'2026-12-08',start:'11:30',end:'12:50',title:'Текущая пара',room:'А-101'},
+ {slot:'mai',date:'2026-12-08',start:'11:30',end:'12:50',lesson_type:'лекция',title:'Текущая пара',room:'А-101'},
  {slot:'mai',date:'2026-12-08',start:'13:00',end:'14:30',title:'Следующая пара',room:'Б-202'},
- {slot:'mgsu',date:'2026-12-09',start:'10:00',end:'11:20',title:'Завтрашняя пара',room:'124/КМК'}
+ {slot:'mgsu',date:'2026-12-09',start:'10:00',end:'11:20',lesson_type:'ЛАБ. · 1 подгруппа',title:'Завтрашняя пара',room:'124/КМК'}
 ],sources:{mai:{loaded:true,coverage_to:'2026-12-20'},mgsu:{loaded:true,coverage_to:'2026-12-20'}}};
 context.fixture=fixture;
 assert.equal(run('moscowParts("2026-12-08T21:30:00Z").day'),'2026-12-09');
@@ -22,13 +22,13 @@ assert.equal(run('widgetModel({...fixture,events:fixture.events.map(e=>({...e,no
 assert.equal(run('widgetModel({...fixture,events:[]},"2027-01-08T08:45:00Z")[0].empty'),'Нужны новые даты');
 assert.equal(run('widgetModel({...fixture,events:[],sources:{}},"2026-12-08T08:45:00Z")[0].empty'),'Расписание не загружено');
 const splitFixture={...fixture,events:[
- {slot:'mai',date:'2026-12-10',start:'13:00',end:'14:30',title:'Теория инноваций'},
+ {slot:'mai',date:'2026-12-10',start:'13:00',end:'14:30',lesson_type:'пр.',title:'Теория инноваций'},
  {slot:'mai',date:'2026-12-10',start:'16:30',end:'18:00',title:'Спецглавы физики'},
  {slot:'mai',date:'2026-12-11',start:'13:00',end:'14:30',title:'Прикладные методы'},
  {slot:'mai',date:'2026-12-11',start:'15:00',end:'16:30',title:'Другая пара'},
- {slot:'mgsu',date:'2026-12-10',start:'11:30',end:'12:50',title:'Математика'},
- {slot:'mgsu',date:'2026-12-10',start:'13:00',end:'14:20',title:'Информатика'},
- {slot:'mgsu',date:'2026-12-10',start:'14:30',end:'15:50',title:'Геология'}]};
+ {slot:'mgsu',date:'2026-12-10',start:'11:30',end:'12:50',lesson_type:'лекция',title:'Математика'},
+ {slot:'mgsu',date:'2026-12-10',start:'13:00',end:'14:20',lesson_type:'КОП',title:'Информатика'},
+ {slot:'mgsu',date:'2026-12-10',start:'14:30',end:'15:50',lesson_type:'ЛАБ. · 1 подгруппа',title:'Геология'}]};
 context.splitFixture=splitFixture;
 const groups=JSON.parse(run('JSON.stringify(lessonDayGroups(widgetModel(splitFixture,"2026-12-09T14:32:00Z")[0],"2026-12-09"))'));
 assert.equal(groups.length,2);assert.equal(groups[0].heading,'Завтра · 10.12');assert.equal(groups[0].count,'2 пары');assert.equal(groups[0].events.length,2);
@@ -53,8 +53,8 @@ async function exercise({mode='widget',family='medium',response=fixture,failure=
  assert.doesNotMatch([...result.files.values()].join(''),new RegExp(token));
  result=await exercise({widgetAction:{id:'refresh'}});assert.equal(result.calls.length,1);assert.match(result.text,/✓ Обновлено вручную \d\d:\d\d:\d\d/);
  result=await exercise({widgetAction:{id:'refresh'},failure:true,cacheAge:60000});assert.match(result.text,/Нет связи · сохранено/);assert.doesNotMatch(result.text,/✓/);
- result=await exercise({family:'small'});assert.match(result.text,/Марсель/);assert.doesNotMatch(result.text,/Аделина/);
- result=await exercise({family:'large',response:splitFixture});assert.match(result.text,/2 пары/);assert.match(result.text,/1 из 2 пар/);assert.match(result.text,/Прикладные методы/);assert.doesNotMatch(result.text,/Другая пара/);
+ result=await exercise({family:'small',response:splitFixture});assert.match(result.text,/ПЗ/);assert.match(result.text,/Марсель/);assert.doesNotMatch(result.text,/Аделина/);
+ result=await exercise({family:'large',response:splitFixture});assert.match(result.text,/ПЗ/);assert.match(result.text,/КОП/);assert.match(result.text,/ЛК/);assert.match(result.text,/ЛАБА/);assert.match(result.text,/ТИП\?/);assert.match(result.text,/2 пары/);assert.match(result.text,/1 из 2 пар/);assert.match(result.text,/Прикладные методы/);assert.doesNotMatch(result.text,/Другая пара/);
  result=await exercise({stored:false});assert.match(result.text,/подключить виджет/);assert.equal(result.calls.length,0);
  result=await exercise({status:401,cacheAge:60000});assert.equal(result.keys.size,0);assert.equal(result.files.size,0);assert.match(result.text,/Доступ отключён/);assert.doesNotMatch(result.text,/Марсель/);
  result=await exercise({failure:true,cacheAge:3600000});assert.match(result.text,/Нет связи · сохранено/);assert.match(result.text,/Марсель/);
