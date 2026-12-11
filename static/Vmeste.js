@@ -1,4 +1,4 @@
-// Vmeste Scriptable widget v1.4 — отдельные блоки по дням
+// Vmeste Scriptable widget v1.5 — отдельные блоки по дням
 // Создайте скрипт «Вместе» в Scriptable, вставьте этот код и нажмите ▶.
 // Код подключения создаётся в «Вместе» → Настройки → Виджет iPhone.
 // Пароль аккаунта не нужен. Секрет хранится только в Keychain этого iPhone.
@@ -60,6 +60,32 @@ async function connect(){
 }
 function text(stack,value,size,color=colors.text,bold=false,lines=1){const item=stack.addText(String(value||''));item.font=bold?Font.boldSystemFont(size):Font.systemFont(size);item.textColor=color;item.lineLimit=lines;item.minimumScaleFactor=.75;return item}
 function timeText(e){return `${e.start} — ${e.end}`}
+function lessonTypeInfo(value){
+ const raw=String(value||'').trim();
+ const type=raw.split(/\s*·\s*/)[0].trim().toUpperCase();
+ if(['ПЗ','ПР','ПРАКТИКА','ПРАКТИЧЕСКОЕ ЗАНЯТИЕ','ПР.'].includes(type))return {label:'ПЗ',kind:'practice'};
+ if(['ЛК','ЛЕКЦИЯ','Л.'].includes(type))return {label:'ЛК',kind:'lecture'};
+ if(['ЛАБА','ЛР','ЛАБ','ЛАБ.','ЛАБОРАТОР.','ЛАБОРАТОРНАЯ','ЛАБОРАТОРНАЯ РАБОТА'].includes(type))return {label:'ЛАБА',kind:'lab'};
+ return {label:raw?raw.split(/\s*·\s*/)[0]:'ТИП?',kind:'other'};
+}
+const badgeColors={
+ lecture:Color.dynamic(new Color('#5743AC'),new Color('#C0B2FF')),
+ practice:Color.dynamic(new Color('#247554'),new Color('#9AD9B7')),
+ lab:Color.dynamic(new Color('#80591B'),new Color('#F1C677'))
+};
+function renderLessonTime(parent,lesson){
+ const row=parent.addStack();
+ row.layoutHorizontally();
+ row.centerAlignContent();
+ const type=lessonTypeInfo(lesson.lesson_type);
+ const badge=row.addStack();
+ badge.setPadding(1,4,1,4);
+ badge.cornerRadius=4;
+ badge.backgroundColor=colors.section;
+ text(badge,type.label,8,badgeColors[type.kind]||colors.muted,true);
+ row.addSpacer(4);
+ text(row,timeText(lesson),11,colors.text,true);
+}
 function renderPerson(parent,person,width,large){
  const col=parent.addStack();col.layoutVertically();col.size=new Size(width,0);
  const accent=colors[person.slot],today=moscowParts(new Date()).day;
@@ -75,12 +101,12 @@ function renderPerson(parent,person,width,large){
    group.events.forEach((lesson,i)=>{
     col.addSpacer(i?10:7);
     if(lesson===person.current){text(col,'СЕЙЧАС ИДЁТ',8,accent,true);col.addSpacer(3)}
-    text(col,lesson.title,11,colors.text,true,2);col.addSpacer(3);text(col,timeText(lesson),11,colors.text,true);col.addSpacer(2);text(col,lesson.room||'Аудитория не указана',9,colors.muted);
+    text(col,lesson.title,11,colors.text,true,2);col.addSpacer(3);renderLessonTime(col,lesson);col.addSpacer(2);text(col,lesson.room||'Аудитория не указана',9,colors.muted);
    });
   });
  }else{
   text(col,(person.current?'Сейчас · '+event.date.slice(8)+'.'+event.date.slice(5,7):dayHeading(event.date,today)).toUpperCase(),8,accent,true);col.addSpacer(3);
-  text(col,event.title,12,colors.text,true,2);col.addSpacer(3);text(col,timeText(event),11,colors.text,true);col.addSpacer(2);text(col,event.room||'Аудитория не указана',9,colors.muted);
+  text(col,event.title,12,colors.text,true,2);col.addSpacer(3);renderLessonTime(col,event);col.addSpacer(2);text(col,event.room||'Аудитория не указана',9,colors.muted);
   if(person.current&&person.next){col.addSpacer(4);text(col,'Далее '+dayHeading(person.next.date,today).toLowerCase()+' '+person.next.start,8,colors.muted)}
  }
  col.addSpacer();
